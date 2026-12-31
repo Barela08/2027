@@ -29,7 +29,8 @@ service cloud.firestore {
     function isBootstrapAdmin() {
       return isVerifiedEmail() && (
         request.auth.token.email == 'nbgamer126@gmail.com' ||
-        request.auth.token.email == 'hackifypro@gmail.com'
+        request.auth.token.email == 'hackifypro@gmail.com' ||
+        request.auth.token.email == 'barelanilesh483@gmail.com'
       );
     }
 

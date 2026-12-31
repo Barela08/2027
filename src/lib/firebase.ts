@@ -12,6 +12,7 @@ export const googleProvider = new GoogleAuthProvider();
 export const BOOTSTRAP_ADMIN_EMAILS = [
   'nbgamer126@gmail.com',
   'hackifypro@gmail.com',
+  'barelanilesh483@gmail.com',
 ] as const;
 
 export enum OperationType {

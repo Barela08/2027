@@ -2,7 +2,7 @@
 
 ## 1. Data Invariants
 - Every document in `/surprises/{surpriseId}` must have a valid `id` matching `^[a-zA-Z0-9_\-]+$`, a 4-digit `targetYear`, non-empty `recipientName` / `senderName` / `letterBody`, bounded `memories` list (`<= 12`), and server-verified timestamps (`createdAt`, `updatedAt`).
-- Only verified admins (`exists(/admins/$(request.auth.uid))` or verified email `nbgamer126@gmail.com` / `hackifypro@gmail.com` with `email_verified == true`) can create, update, delete, or list surprises, or update `/settings/active`.
+- Only verified admins (`exists(/admins/$(request.auth.uid))` or verified email `nbgamer126@gmail.com` / `hackifypro@gmail.com` / `barelanilesh483@gmail.com` with `email_verified == true`) can create, update, delete, or list surprises, or update `/settings/active`.
 - Public visitors can only `get` a specific `/surprises/{surpriseId}` document (via direct QR link) or `/settings/active` — never `list` all surprises and never read `/admins/{userId}`.
 - `/admins/{userId}` stores email PII and is strictly restricted to self-read or verified admin read; no unverified user can self-assign admin privileges.
 

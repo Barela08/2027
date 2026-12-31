@@ -14,7 +14,11 @@ const DATA_FILE = path.join(DATA_DIR, 'surprises.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const CONFIG_FILE = path.resolve(__dirname, 'firebase-applet-config.json');
 
-const ADMIN_EMAILS = new Set(['nbgamer126@gmail.com', 'hackifypro@gmail.com']);
+const ADMIN_EMAILS = new Set([
+  'nbgamer126@gmail.com',
+  'hackifypro@gmail.com',
+  'barelanilesh483@gmail.com',
+]);
 
 const ALLOWED_MEDIA_TYPES: Record<string, { ext: string; maxBytes: number; kind: 'image' | 'audio' }> = {
   'image/jpeg': { ext: '.jpg', maxBytes: 8 * 1024 * 1024, kind: 'image' },

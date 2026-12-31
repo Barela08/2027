@@ -113,7 +113,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
   const [checkingAdmin, setCheckingAdmin] = useState(false);
 
   // Login form state (no hardcoded passwords!)
-  const [email, setEmail] = useState('hackifypro@gmail.com');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
@@ -519,7 +519,25 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
             </div>
           )}
 
-          <form onSubmit={handleEmailLogin} className="mt-6 space-y-4">
+          <div className="mt-6">
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              disabled={authBusy}
+              className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#f8d77a] px-6 text-sm font-semibold text-[#1a0d2d] transition hover:bg-[#fce6a6] disabled:opacity-60"
+            >
+              {authBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              <span>Continue with Google</span>
+            </button>
+          </div>
+
+          <div className="my-5 flex items-center gap-3 text-[11px] text-[#8d79aa]">
+            <span className="h-px flex-1 bg-[#382159]" />
+            <span>or sign in with email</span>
+            <span className="h-px flex-1 bg-[#382159]" />
+          </div>
+
+          <form onSubmit={handleEmailLogin} className="space-y-4">
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-[#d8cae8]">Admin Email</span>
               <input
@@ -527,7 +545,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="hackifypro@gmail.com"
+                placeholder="Enter your admin email"
                 className="w-full rounded-xl border border-[#452a6b] bg-[#140923] px-3.5 py-2.5 text-sm text-[#faf2e2] placeholder:text-[#7a6496] focus:border-[#f8d77a] focus:outline-none"
               />
             </label>
@@ -553,27 +571,12 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
             <button
               type="submit"
               disabled={authBusy}
-              className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#f8d77a] px-6 text-sm font-semibold text-[#1a0d2d] transition hover:bg-[#fce6a6] disabled:opacity-60"
+              className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-[#54377c] bg-[#24133d] px-6 text-sm font-medium text-[#faf2e2] transition hover:border-[#f8d77a] hover:text-[#f8d77a] disabled:opacity-60"
             >
               {authBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              <span>Sign in to Admin Panel</span>
+              <span>Sign in with Email</span>
             </button>
           </form>
-
-          <div className="my-5 flex items-center gap-3 text-[11px] text-[#8d79aa]">
-            <span className="h-px flex-1 bg-[#382159]" />
-            <span>or</span>
-            <span className="h-px flex-1 bg-[#382159]" />
-          </div>
-
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            disabled={authBusy}
-            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-[#54377c] bg-[#24133d] px-6 text-sm font-medium text-[#faf2e2] transition hover:border-[#f8d77a] hover:text-[#f8d77a]"
-          >
-            <span>Continue with Google</span>
-          </button>
 
           <p className="mt-6 text-center text-[11px] leading-relaxed text-[#9582b2]">
             Authorized admin emails: {BOOTSTRAP_ADMIN_EMAILS.join(', ')}
