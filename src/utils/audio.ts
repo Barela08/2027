@@ -1,19 +1,50 @@
-// Gentle Web Audio API music-box ambient loop so sound works cleanly with zero broken external files.
+// Supports both Admin-uploaded/linked song (HTML5 Audio) and fallback Web Audio music-box chime.
 
-class MusicBoxEngine {
+class SurpriseAudioController {
   private ctx: AudioContext | null = null;
   private timer: number | null = null;
   private step = 0;
   private playing = false;
   private masterGain: GainNode | null = null;
+  private audioEl: HTMLAudioElement | null = null;
+  private currentSongUrl = '';
 
-  // Warm dreamy arpeggio in D major / B minor (romantic night-sky feel)
   private readonly notes = [
     587.33, 440.0, 554.37, 493.88,
     369.99, 440.0, 493.88, 369.99,
     392.0, 493.88, 587.33, 440.0,
     440.0, 554.37, 659.25, 587.33,
   ];
+
+  setSongUrl(url: string): void {
+    const trimmed = (url || '').trim();
+    if (trimmed === this.currentSongUrl) return;
+    this.currentSongUrl = trimmed;
+
+    if (this.audioEl) {
+      this.audioEl.pause();
+      this.audioEl.src = '';
+    }
+
+    if (trimmed && typeof Audio !== 'undefined') {
+      const el = new Audio(trimmed);
+      el.loop = true;
+      el.volume = 0.55;
+      el.preload = 'auto';
+      this.audioEl = el;
+      if (this.playing) {
+        this.stopSynth();
+        void el.play().catch(() => {
+          this.startSynth();
+        });
+      }
+    } else {
+      this.audioEl = null;
+      if (this.playing) {
+        this.startSynth();
+      }
+    }
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -60,17 +91,17 @@ class MusicBoxEngine {
     overtone.stop(now + 1.9);
   }
 
-  start(): boolean {
+  private startSynth(): void {
     const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return false;
+    if (!ctx || !this.masterGain) return;
     if (ctx.state === 'suspended') {
       void ctx.resume();
     }
-    if (this.playing) return true;
-    this.playing = true;
+    if (this.timer !== null) return;
 
     const tick = () => {
       if (!this.playing || !this.ctx || !this.masterGain) return;
+      if (this.ctx.state !== 'running') return;
       const freq = this.notes[this.step % this.notes.length];
       this.playBell(freq, this.ctx, this.masterGain);
       if (this.step % 4 === 0) {
@@ -81,14 +112,52 @@ class MusicBoxEngine {
 
     tick();
     this.timer = window.setInterval(tick, 680);
+  }
+
+  private stopSynth(): void {
+    if (this.timer !== null) {
+      window.clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
+  start(): boolean {
+    this.playing = true;
+    if (this.audioEl && this.currentSongUrl) {
+      this.stopSynth();
+      void this.audioEl.play().catch(() => {
+        // Browser may require first touch; ensurePlaying() retries seamlessly
+      });
+      return true;
+    }
+    this.startSynth();
     return true;
+  }
+
+  ensurePlaying(): void {
+    this.playing = true;
+    if (this.audioEl && this.currentSongUrl) {
+      if (this.audioEl.paused) {
+        this.stopSynth();
+        void this.audioEl.play().catch(() => {
+          this.startSynth();
+        });
+      }
+      return;
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    if (this.timer === null) {
+      this.startSynth();
+    }
   }
 
   stop(): void {
     this.playing = false;
-    if (this.timer !== null) {
-      window.clearInterval(this.timer);
-      this.timer = null;
+    this.stopSynth();
+    if (this.audioEl) {
+      this.audioEl.pause();
     }
   }
 
@@ -105,4 +174,4 @@ class MusicBoxEngine {
   }
 }
 
-export const musicBox = new MusicBoxEngine();
+export const musicBox = new SurpriseAudioController();

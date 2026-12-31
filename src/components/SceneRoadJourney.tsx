@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight } from 'lucide-react';
 import type { SurpriseConfig } from '../types/surprise';
 import { clampProgress, computePillOffsets } from '../utils/surpriseLogic';
 
@@ -9,7 +8,6 @@ interface SceneRoadJourneyProps {
   onFirstInteract?: () => void;
 }
 
-// Exact smooth S-curve road mirroring frames 00:02 - 00:07
 const ROAD_PATH_D =
   'M 340 760 C 330 620, 290 540, 210 490 C 122 435, 118 355, 178 292 C 218 250, 206 200, 198 158';
 
@@ -22,8 +20,7 @@ export function SceneRoadJourney({
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
-  const [progress, setProgress] = useState(0.08);
-  const [paused, setPaused] = useState(false);
+  const [progress, setProgress] = useState(0.06);
   const [exiting, setExiting] = useState(false);
   const [pillPos, setPillPos] = useState({
     me: { x: 266, y: 548 },
@@ -32,7 +29,6 @@ export function SceneRoadJourney({
 
   const finishedRef = useRef(false);
 
-  // Sync pill positions directly to the SVG path geometry
   useEffect(() => {
     const pathEl = pathRef.current;
     if (!pathEl) return;
@@ -49,9 +45,8 @@ export function SceneRoadJourney({
     });
   }, [progress]);
 
-  // Smooth auto-walk toward the glowing 2027 archway
   useEffect(() => {
-    if (paused || exiting) return;
+    if (exiting) return;
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return;
 
@@ -63,7 +58,7 @@ export function SceneRoadJourney({
       lastTime = now;
 
       setProgress((prev) => {
-        const next = clampProgress(prev + dt * 0.165);
+        const next = clampProgress(prev + dt * 0.175);
         if (next >= 0.99 && !finishedRef.current) {
           finishedRef.current = true;
           setExiting(true);
@@ -81,26 +76,12 @@ export function SceneRoadJourney({
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [paused, exiting]);
+  }, [exiting]);
 
-  const handleEnterNow = () => {
-    if (finishedRef.current) return;
-    finishedRef.current = true;
-    onFirstInteract?.();
-    setProgress(1);
-    setExiting(true);
-    window.setTimeout(() => onCompleteRef.current(), 520);
-  };
-
-  const handleToggleWalk = () => {
-    onFirstInteract?.();
-    setPaused((p) => !p);
-  };
-
-  const handleBoost = () => {
+  const handleTapAdvance = () => {
     onFirstInteract?.();
     setProgress((prev) => {
-      const next = clampProgress(prev + 0.18);
+      const next = clampProgress(prev + 0.22);
       if (next >= 0.99 && !finishedRef.current) {
         finishedRef.current = true;
         setExiting(true);
@@ -116,22 +97,22 @@ export function SceneRoadJourney({
     <section
       aria-label="Road journey into the new year"
       data-scene="journey"
-      className={`relative flex min-h-[100dvh] w-full flex-col items-center justify-between overflow-hidden px-4 pt-16 pb-20 transition-opacity duration-700 ${
+      onClick={handleTapAdvance}
+      className={`relative flex h-[100dvh] w-full cursor-pointer flex-col items-center justify-between overflow-hidden px-4 pt-10 pb-8 transition-opacity duration-700 sm:pt-12 ${
         exiting ? 'opacity-0' : 'opacity-100'
       }`}
     >
-      {/* Top golden script headline */}
-      <div className="fade-slide-in relative z-10 mt-2 text-center">
-        <h1 className="font-script gold-glow text-balance text-[clamp(2rem,4.6vw,3.1rem)] leading-tight text-[#f8d77a]">
+      {/* Top golden script headline — pure video fidelity */}
+      <div className="fade-slide-in relative z-10 text-center">
+        <h1 className="font-script gold-glow text-balance text-[clamp(1.85rem,6vw,3.15rem)] leading-tight text-[#f8d77a]">
           {config.roadHeadline}
         </h1>
       </div>
 
-      {/* Center SVG Road & Archway canvas */}
-      <div className="relative flex w-full max-w-[460px] flex-1 items-center justify-center">
-        {/* Warm radial archway glow */}
+      {/* Full-height winding SVG Road & Archway */}
+      <div className="relative flex w-full max-w-[440px] flex-1 items-end justify-center pt-2">
         <div
-          className="gold-arch-glow pointer-events-none absolute top-[2%] left-1/2 h-[240px] w-[280px] rounded-full transition-opacity duration-300"
+          className="gold-arch-glow pointer-events-none absolute top-[2%] left-1/2 h-[220px] w-[260px] rounded-full transition-opacity duration-300"
           style={{
             opacity: glowIntensity,
             transform: `translate(-50%, 0) scale(${0.92 + progress * 0.25})`,
@@ -140,7 +121,7 @@ export function SceneRoadJourney({
 
         <svg
           viewBox="0 0 400 720"
-          className="h-[min(74vh,680px)] w-full overflow-visible"
+          className="h-[min(80dvh,700px)] w-full overflow-visible"
           role="img"
           aria-label={`Winding purple road leading ${config.senderPill} and ${config.recipientPill} to ${config.targetYear}`}
         >
@@ -164,19 +145,16 @@ export function SceneRoadJourney({
             </filter>
           </defs>
 
-          {/* Portal warm inner light */}
-          <ellipse cx="198" cy="118" rx="68" ry="62" fill="url(#portal-light)" opacity={0.55 + progress * 0.45} />
-
-          {/* Road outer cream border */}
-          <path
-            d={ROAD_PATH_D}
-            fill="none"
-            stroke="#f5ebd4"
-            strokeWidth="78"
-            strokeLinecap="butt"
+          <ellipse
+            cx="198"
+            cy="118"
+            rx="68"
+            ry="62"
+            fill="url(#portal-light)"
+            opacity={0.55 + progress * 0.45}
           />
 
-          {/* Road inner purple tarmac */}
+          <path d={ROAD_PATH_D} fill="none" stroke="#f5ebd4" strokeWidth="78" strokeLinecap="butt" />
           <path
             ref={pathRef}
             d={ROAD_PATH_D}
@@ -185,8 +163,6 @@ export function SceneRoadJourney({
             strokeWidth="68"
             strokeLinecap="butt"
           />
-
-          {/* Dashed center line */}
           <path
             d={ROAD_PATH_D}
             fill="none"
@@ -197,7 +173,6 @@ export function SceneRoadJourney({
             opacity="0.9"
           />
 
-          {/* 2027 Golden Archway frame */}
           <path
             d="M 140 162 L 140 100 A 58 58 0 0 1 256 100 L 256 162"
             fill="none"
@@ -206,7 +181,6 @@ export function SceneRoadJourney({
             strokeLinecap="round"
           />
 
-          {/* Dark oval sign holding the target year */}
           <g transform="translate(198, 46)">
             <rect
               x="-52"
@@ -232,11 +206,7 @@ export function SceneRoadJourney({
             </text>
           </g>
 
-          {/* Moving Me (pink) pill traveler */}
-          <g
-            transform={`translate(${pillPos.me.x}, ${pillPos.me.y})`}
-            filter="url(#pill-shadow)"
-          >
+          <g transform={`translate(${pillPos.me.x}, ${pillPos.me.y})`} filter="url(#pill-shadow)">
             <rect
               x="-24"
               y="-15"
@@ -260,11 +230,7 @@ export function SceneRoadJourney({
             </text>
           </g>
 
-          {/* Moving You (gold) pill traveler */}
-          <g
-            transform={`translate(${pillPos.you.x}, ${pillPos.you.y})`}
-            filter="url(#pill-shadow)"
-          >
+          <g transform={`translate(${pillPos.you.x}, ${pillPos.you.y})`} filter="url(#pill-shadow)">
             <rect
               x="-26"
               y="-15"
@@ -288,32 +254,6 @@ export function SceneRoadJourney({
             </text>
           </g>
         </svg>
-      </div>
-
-      {/* Subtle accessible journey controls at bottom */}
-      <div className="relative z-10 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={handleToggleWalk}
-          className="min-h-[42px] whitespace-nowrap rounded-full border border-[#4a2e72] bg-[#1e1036]/80 px-5 py-2 text-xs font-medium text-[#e7daf5] backdrop-blur-sm transition hover:border-[#f8d77a]/60 hover:text-[#fce8a8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f8d77a]"
-        >
-          {paused ? 'Resume walk' : 'Pause walk'}
-        </button>
-        <button
-          type="button"
-          onClick={handleBoost}
-          className="min-h-[42px] whitespace-nowrap rounded-full border border-[#4a2e72] bg-[#1e1036]/80 px-5 py-2 text-xs font-medium text-[#e7daf5] backdrop-blur-sm transition hover:border-[#f8d77a]/60 hover:text-[#fce8a8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f8d77a]"
-        >
-          Walk faster
-        </button>
-        <button
-          type="button"
-          onClick={handleEnterNow}
-          className="inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-full bg-[#f8d77a] px-5 py-2 text-xs font-semibold text-[#1a0d2d] transition hover:bg-[#fce6a6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f8d77a]"
-        >
-          <span>Enter {config.targetYear}</span>
-          <ArrowUpRight className="h-3.5 w-3.5" />
-        </button>
       </div>
     </section>
   );

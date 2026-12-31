@@ -61,7 +61,6 @@ export function SceneMemories({ config, onContinue }: SceneMemoriesProps) {
         </p>
       </div>
 
-      {/* Horizontal peeking Polaroid carousel */}
       <div
         className="relative flex w-full max-w-[1180px] items-center justify-center select-none"
         onPointerDown={handlePointerDown}
@@ -71,12 +70,12 @@ export function SceneMemories({ config, onContinue }: SceneMemoriesProps) {
           type="button"
           onClick={goPrev}
           aria-label="Previous memory"
-          className="z-20 mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#4c3074] bg-[#21113b]/85 text-[#f5ecd9] backdrop-blur-sm transition hover:border-[#f8d77a] hover:text-[#f8d77a] sm:mr-6 lg:mr-14"
+          className="z-20 mr-1 hidden h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#4c3074] bg-[#21113b]/85 text-[#f5ecd9] backdrop-blur-sm transition hover:border-[#f8d77a] hover:text-[#f8d77a] sm:mr-6 sm:flex lg:mr-14"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
 
-        <div className="relative h-[420px] w-full max-w-[780px] overflow-visible sm:h-[465px]">
+        <div className="relative h-[395px] w-full max-w-[780px] overflow-visible sm:h-[465px]">
           {memories.map((memory, idx) => {
             let offset = idx - activeIndex;
             if (total > 2) {
@@ -91,7 +90,7 @@ export function SceneMemories({ config, onContinue }: SceneMemoriesProps) {
                 key={memory.id}
                 aria-hidden={!isActive}
                 onClick={() => !isActive && setActiveIndex(idx)}
-                className={`absolute top-1/2 left-1/2 w-[min(76vw,300px)] cursor-pointer transition-all duration-500 ease-out sm:w-[325px] ${
+                className={`absolute top-1/2 left-1/2 w-[min(74vw,290px)] cursor-pointer transition-all duration-500 ease-out sm:w-[325px] ${
                   isVisible ? 'pointer-events-auto' : 'pointer-events-none opacity-0'
                 }`}
                 style={{
@@ -130,14 +129,13 @@ export function SceneMemories({ config, onContinue }: SceneMemoriesProps) {
           type="button"
           onClick={goNext}
           aria-label="Next memory"
-          className="z-20 ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#4c3074] bg-[#21113b]/85 text-[#f5ecd9] backdrop-blur-sm transition hover:border-[#f8d77a] hover:text-[#f8d77a] sm:ml-6 lg:ml-14"
+          className="z-20 ml-1 hidden h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#4c3074] bg-[#21113b]/85 text-[#f5ecd9] backdrop-blur-sm transition hover:border-[#f8d77a] hover:text-[#f8d77a] sm:ml-6 sm:flex lg:ml-14"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
       </div>
 
-      {/* Pagination dots & Swipe hint matching video */}
-      <div className="mt-6 flex flex-col items-center gap-3">
+      <div className="mt-5 flex flex-col items-center gap-3 sm:mt-6">
         <div className="flex items-center gap-2.5" role="tablist" aria-label="Memory slides">
           {memories.map((memory, idx) => (
             <button
@@ -156,14 +154,12 @@ export function SceneMemories({ config, onContinue }: SceneMemoriesProps) {
           ))}
         </div>
 
-        <span className="text-xs tracking-wide text-[#9e8db8]">
-          Swipe or use arrows · {activeIndex + 1} / {total}
-        </span>
+        <span className="text-xs tracking-wide text-[#9e8db8]">Swipe</span>
 
         <button
           type="button"
           onClick={onContinue}
-          className="mt-3 inline-flex min-h-[46px] items-center gap-2 whitespace-nowrap rounded-full bg-[#f8d77a] px-7 py-2.5 text-sm font-semibold text-[#1a0d2d] shadow-lg shadow-[#f8d77a]/15 transition hover:bg-[#fce6a6] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f8d77a]"
+          className="mt-2 inline-flex min-h-[46px] items-center gap-2 whitespace-nowrap rounded-full bg-[#f8d77a] px-7 py-2.5 text-sm font-semibold text-[#1a0d2d] shadow-lg shadow-[#f8d77a]/15 transition hover:bg-[#fce6a6] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f8d77a]"
         >
           <span>Open your letter</span>
           <ArrowRight className="h-4 w-4" />

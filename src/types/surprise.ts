@@ -7,6 +7,8 @@ export type SceneArtworkId =
   | 'fairy-lights'
   | 'midnight-sky';
 
+export type LetterInkColor = 'blue' | 'royal' | 'burgundy' | 'charcoal';
+
 export interface MemoryItem {
   id: string;
   caption: string;
@@ -32,9 +34,13 @@ export interface SurpriseConfig {
   letterHeadline: string;
   letterHint: string;
   letterBody: string;
+  letterInkColor: LetterInkColor;
   letterButtonLabel: string;
+  songUrl: string;
+  songTitle: string;
   qrCardTopText: string;
   qrCardBottomText: string;
+  ownerId?: string;
   updatedAt: string;
 }
 

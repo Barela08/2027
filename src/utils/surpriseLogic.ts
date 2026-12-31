@@ -32,6 +32,22 @@ export const ARTWORK_OPTIONS: Array<{ id: SceneArtworkId; label: string }> = [
   { id: 'midnight-sky', label: 'Starry Rooftop' },
 ];
 
+export const INK_COLOR_OPTIONS: Array<{
+  id: 'blue' | 'royal' | 'burgundy' | 'charcoal';
+  label: string;
+  hex: string;
+}> = [
+  { id: 'blue', label: 'Midnight Blue Pen', hex: '#1d2f5e' },
+  { id: 'royal', label: 'Royal Fountain Ink', hex: '#2a2a72' },
+  { id: 'burgundy', label: 'Warm Burgundy Ink', hex: '#5f1d35' },
+  { id: 'charcoal', label: 'Classic Gel Charcoal', hex: '#232028' },
+];
+
+export function getInkColorHex(id: 'blue' | 'royal' | 'burgundy' | 'charcoal' | undefined): string {
+  const found = INK_COLOR_OPTIONS.find((item) => item.id === id);
+  return found ? found.hex : '#1d2f5e';
+}
+
 export const DEFAULT_SURPRISE: SurpriseConfig = {
   id: 'hackifypro-2027-default',
   title: 'New Year 2027 Surprise',
@@ -79,7 +95,10 @@ export const DEFAULT_SURPRISE: SurpriseConfig = {
     'I hope 2027 brings you good health, big wins and many quiet, happy days. I hope you get closer to everything you have been wishing for, and that you never doubt how much you matter.',
     'I am cheering for you, today and always. Happy New Year!',
   ].join('\n\n'),
+  letterInkColor: 'blue',
   letterButtonLabel: 'One last thing',
+  songUrl: '',
+  songTitle: '',
   qrCardTopText: 'a little surprise',
   qrCardBottomText: 'scan to open it',
   updatedAt: '2026-12-31T00:00:00.000Z',
@@ -110,29 +129,71 @@ export function isValidImageSrc(value: string | undefined): boolean {
   }
 }
 
+export function isValidAudioSrc(value: string | undefined): boolean {
+  if (!value) return true;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return true;
+  if (trimmed.startsWith('/uploads/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function sanitizeMemoriesForFirestore(memories: MemoryItem[]): MemoryItem[] {
+  return memories.slice(0, 12).map((m, idx) => {
+    const base: MemoryItem = {
+      id: (m.id || `mem-${idx + 1}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || `mem-${idx + 1}`,
+      caption: (m.caption || '').slice(0, 140),
+      dateLabel: (m.dateLabel || '').slice(0, 40),
+      artworkId: ARTWORK_OPTIONS.some((a) => a.id === m.artworkId) ? m.artworkId : 'sunset-walk',
+    };
+    if (
+      m.imageUrl &&
+      m.imageUrl.trim() &&
+      !m.imageUrl.startsWith('data:') &&
+      m.imageUrl.length <= 600 &&
+      isValidImageSrc(m.imageUrl)
+    ) {
+      base.imageUrl = m.imageUrl.trim();
+    }
+    return base;
+  });
+}
+
 export function validateSurpriseConfig(config: SurpriseConfig): ValidationResult {
   const errors: Record<string, string> = {};
 
   if (!config.targetYear.trim() || !/^\d{4}$/.test(config.targetYear.trim())) {
     errors.targetYear = 'Enter a valid 4-digit year (e.g. 2027).';
   }
-  if (!config.recipientName.trim()) {
-    errors.recipientName = 'Recipient name is required.';
+  if (!config.recipientName.trim() || config.recipientName.trim().length > 50) {
+    errors.recipientName = 'Recipient name is required (max 50 characters).';
   }
-  if (!config.senderName.trim()) {
-    errors.senderName = 'Sender name is required.';
+  if (!config.senderName.trim() || config.senderName.trim().length > 50) {
+    errors.senderName = 'Sender name is required (max 50 characters).';
   }
-  if (!config.senderPill.trim() || config.senderPill.trim().length > 10) {
-    errors.senderPill = 'Road label must be 1–10 characters.';
+  if (!config.senderPill.trim() || config.senderPill.trim().length > 12) {
+    errors.senderPill = 'Road label must be 1–12 characters.';
   }
-  if (!config.recipientPill.trim() || config.recipientPill.trim().length > 10) {
-    errors.recipientPill = 'Road label must be 1–10 characters.';
+  if (!config.recipientPill.trim() || config.recipientPill.trim().length > 12) {
+    errors.recipientPill = 'Road label must be 1–12 characters.';
   }
   if (!config.letterBody.trim() || config.letterBody.trim().length < 10) {
     errors.letterBody = 'Write at least a short note (10+ characters).';
+  } else if (config.letterBody.length > 4000) {
+    errors.letterBody = 'Letter must be under 4000 characters.';
+  }
+  if (!isValidAudioSrc(config.songUrl)) {
+    errors.songUrl = 'Audio URL must be uploaded or start with https:// or http://.';
   }
   if (config.memories.length === 0) {
     errors.memories = 'Add at least one memory card.';
+  }
+  if (config.memories.length > 12) {
+    errors.memories = 'Maximum 12 memory cards allowed.';
   }
   for (const memory of config.memories) {
     if (!memory.caption.trim()) {

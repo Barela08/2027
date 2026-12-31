@@ -8,7 +8,10 @@ import {
   decodeSurpriseFromUrl,
   encodeSurpriseForUrl,
   generateHeartTargets,
+  getInkColorHex,
+  isValidAudioSrc,
   isValidImageSrc,
+  sanitizeMemoriesForFirestore,
   splitLetterParagraphs,
   validateSurpriseConfig,
 } from './surpriseLogic';
@@ -104,4 +107,31 @@ test('clampProgress and computePillOffsets bound values between 0 and 1', () => 
 test('splitLetterParagraphs splits blank-line separated paragraphs cleanly', () => {
   const paras = splitLetterParagraphs('First paragraph.\n\nSecond paragraph.\n\n\nThird.');
   assert.deepEqual(paras, ['First paragraph.', 'Second paragraph.', 'Third.']);
+});
+
+test('isValidAudioSrc accepts uploaded paths and https URLs and rejects javascript URLs', () => {
+  assert.equal(isValidAudioSrc('/uploads/0123456789abcdef01234567.mp3'), true);
+  assert.equal(isValidAudioSrc('https://cdn.example.com/song.mp3'), true);
+  assert.equal(isValidAudioSrc('javascript:alert(1)'), false);
+  assert.equal(isValidAudioSrc(''), true);
+});
+
+test('getInkColorHex maps pen ink colors cleanly', () => {
+  assert.equal(getInkColorHex('blue'), '#1d2f5e');
+  assert.equal(getInkColorHex('burgundy'), '#5f1d35');
+  assert.equal(getInkColorHex(undefined), '#1d2f5e');
+});
+
+test('sanitizeMemoriesForFirestore strips inline data URIs and caps list at 12', () => {
+  const many = Array.from({ length: 15 }, (_, i) => ({
+    id: `m-${i}`,
+    caption: `Caption ${i}`,
+    dateLabel: '2026',
+    artworkId: 'sunset-walk' as const,
+    imageUrl: i === 0 ? 'data:image/jpeg;base64,ABC' : '/uploads/aabbccddeeff001122334455.jpg',
+  }));
+  const cleaned = sanitizeMemoriesForFirestore(many);
+  assert.equal(cleaned.length, 12);
+  assert.equal('imageUrl' in cleaned[0], false);
+  assert.equal(cleaned[1].imageUrl, '/uploads/aabbccddeeff001122334455.jpg');
 });

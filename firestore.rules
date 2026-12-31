@@ -1,0 +1,190 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email == 'nbgamer126@gmail.com' ||
+        request.auth.token.email == 'hackifypro@gmail.com'
+      );
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerifiedEmail() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidBoundedString(data, field, maxLen) {
+      return data[field] is string && data[field].size() <= maxLen;
+    }
+
+    function isValidMemoriesList(memories) {
+      return memories is list &&
+        memories.size() >= 1 &&
+        memories.size() <= 12 &&
+        memories[0] is map &&
+        memories[0].keys().hasAll(['id', 'caption', 'dateLabel', 'artworkId']) &&
+        memories[0].keys().hasOnly(['id', 'caption', 'dateLabel', 'artworkId', 'imageUrl']) &&
+        memories[0].id is string && memories[0].id.size() >= 1 && memories[0].id.size() <= 64 &&
+        memories[0].caption is string && memories[0].caption.size() <= 140 &&
+        memories[0].dateLabel is string && memories[0].dateLabel.size() <= 40 &&
+        memories[0].artworkId is string && memories[0].artworkId.size() <= 32 &&
+        (!('imageUrl' in memories[0]) || (memories[0].imageUrl is string && memories[0].imageUrl.size() <= 600));
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSurprise(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'targetYear', 'roadHeadline', 'senderPill', 'recipientPill',
+          'recipientName', 'senderName', 'welcomeBadge', 'welcomeHeadline',
+          'memoriesHeadline', 'memoriesSubtitle', 'memories',
+          'letterHeadline', 'letterHint', 'letterBody', 'letterInkColor',
+          'letterButtonLabel', 'songUrl', 'songTitle',
+          'qrCardTopText', 'qrCardBottomText',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'targetYear', 'roadHeadline', 'senderPill', 'recipientPill',
+          'recipientName', 'senderName', 'welcomeBadge', 'welcomeHeadline',
+          'memoriesHeadline', 'memoriesSubtitle', 'memories',
+          'letterHeadline', 'letterHint', 'letterBody', 'letterInkColor',
+          'letterButtonLabel', 'songUrl', 'songTitle',
+          'qrCardTopText', 'qrCardBottomText',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id.size() <= 64 &&
+        isValidBoundedString(data, 'title', 80) && data.title.size() >= 1 &&
+        data.targetYear is string && data.targetYear.size() == 4 && data.targetYear.matches('^[0-9]{4}$') &&
+        isValidBoundedString(data, 'roadHeadline', 100) &&
+        isValidBoundedString(data, 'senderPill', 12) && data.senderPill.size() >= 1 &&
+        isValidBoundedString(data, 'recipientPill', 12) && data.recipientPill.size() >= 1 &&
+        isValidBoundedString(data, 'recipientName', 50) && data.recipientName.size() >= 1 &&
+        isValidBoundedString(data, 'senderName', 50) && data.senderName.size() >= 1 &&
+        isValidBoundedString(data, 'welcomeBadge', 50) &&
+        isValidBoundedString(data, 'welcomeHeadline', 80) &&
+        isValidBoundedString(data, 'memoriesHeadline', 80) &&
+        isValidBoundedString(data, 'memoriesSubtitle', 140) &&
+        isValidMemoriesList(data.memories) &&
+        isValidBoundedString(data, 'letterHeadline', 80) &&
+        isValidBoundedString(data, 'letterHint', 100) &&
+        isValidBoundedString(data, 'letterBody', 4000) && data.letterBody.size() >= 1 &&
+        data.letterInkColor in ['blue', 'royal', 'burgundy', 'charcoal'] &&
+        isValidBoundedString(data, 'letterButtonLabel', 40) &&
+        isValidBoundedString(data, 'songUrl', 600) &&
+        isValidBoundedString(data, 'songTitle', 120) &&
+        isValidBoundedString(data, 'qrCardTopText', 50) &&
+        isValidBoundedString(data, 'qrCardBottomText', 50) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['activeSurpriseId', 'ownerId', 'updatedAt']) &&
+        data.keys().hasOnly(['activeSurpriseId', 'ownerId', 'updatedAt']) &&
+        isValidId(data.activeSurpriseId) && data.activeSurpriseId.size() <= 64 &&
+        isValidId(data.ownerId) &&
+        data.updatedAt is timestamp;
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        userId == request.auth.uid &&
+        isBootstrapAdmin() &&
+        isValidAdminRecord(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /surprises/{surpriseId} {
+      // Anyone scanning the QR link can open their specific surprise document
+      allow get: if isValidId(surpriseId);
+      // Only verified admins can list all surprises
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(surpriseId) &&
+        isValidSurprise(incoming()) &&
+        incoming().id == surpriseId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isSignedIn() &&
+        isValidId(surpriseId) &&
+        isValidSurprise(incoming()) &&
+        incoming().id == surpriseId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'targetYear', 'roadHeadline', 'senderPill', 'recipientPill',
+          'recipientName', 'senderName', 'welcomeBadge', 'welcomeHeadline',
+          'memoriesHeadline', 'memoriesSubtitle', 'memories',
+          'letterHeadline', 'letterHint', 'letterBody', 'letterInkColor',
+          'letterButtonLabel', 'songUrl', 'songTitle',
+          'qrCardTopText', 'qrCardBottomText', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isSignedIn() && isValidId(surpriseId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        settingId == 'active' &&
+        isValidSiteSettings(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        exists(/databases/$(database)/documents/surprises/$(incoming().activeSurpriseId));
+      allow update: if isSignedIn() &&
+        settingId == 'active' &&
+        isValidSiteSettings(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['activeSurpriseId', 'updatedAt']) &&
+        isAdmin() &&
+        exists(/databases/$(database)/documents/surprises/$(incoming().activeSurpriseId));
+      allow delete: if false;
+    }
+  }
+}

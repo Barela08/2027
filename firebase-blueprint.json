@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized HackifyPro admin profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "Surprise": {
+      "title": "Surprise",
+      "description": "A customizable New Year surprise experience with Polaroid memories, handwritten letter, optional song, and QR card captions.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "targetYear": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "roadHeadline": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "senderPill": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "recipientPill": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "recipientName": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "senderName": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "welcomeBadge": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "welcomeHeadline": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "memoriesHeadline": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "memoriesSubtitle": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "memories": {
+          "type": "array",
+          "description": "Up to 12 Polaroid memory items."
+        },
+        "letterHeadline": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "letterHint": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "letterBody": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "letterInkColor": {
+          "type": "string",
+          "enum": ["blue", "royal", "burgundy", "charcoal"]
+        },
+        "letterButtonLabel": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "songUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "songTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "qrCardTopText": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "qrCardBottomText": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "targetYear",
+        "roadHeadline",
+        "senderPill",
+        "recipientPill",
+        "recipientName",
+        "senderName",
+        "welcomeBadge",
+        "welcomeHeadline",
+        "memoriesHeadline",
+        "memoriesSubtitle",
+        "memories",
+        "letterHeadline",
+        "letterHint",
+        "letterBody",
+        "letterInkColor",
+        "letterButtonLabel",
+        "songUrl",
+        "songTitle",
+        "qrCardTopText",
+        "qrCardBottomText",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global active default surprise pointer for the user home view.",
+      "type": "object",
+      "properties": {
+        "activeSurpriseId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["activeSurpriseId", "ownerId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin directory used for RBAC verification."
+    },
+    "/surprises/{surpriseId}": {
+      "schema": { "$ref": "#/entities/Surprise" },
+      "description": "Published New Year surprise experiences readable via QR link and managed exclusively by admins."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Stores the active default surprise ID displayed on the root user view."
+    }
+  }
+}
