@@ -163,18 +163,43 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
       }
 
       setCheckingAdmin(true);
+      setAuthError('');
+      const emailLower = (nextUser.email || '').toLowerCase();
+      const isBootstrapEmail = BOOTSTRAP_ADMIN_EMAILS.includes(
+        emailLower as (typeof BOOTSTRAP_ADMIN_EMAILS)[number]
+      );
       try {
         const ok = await ensureAdminRecord();
         setIsAdmin(ok);
         if (ok) {
           await refreshAdminData(nextUser.uid);
-        } else if (!nextUser.emailVerified && BOOTSTRAP_ADMIN_EMAILS.includes((nextUser.email || '').toLowerCase() as (typeof BOOTSTRAP_ADMIN_EMAILS)[number])) {
-          setAuthError('Your email is not verified yet. Please verify your email or use Continue with Google.');
+        } else if (isBootstrapEmail && !nextUser.emailVerified) {
+          setAuthError(
+            'Your email is not verified yet (emailVerified = false). Sign in with "Continue with Google" or verify your email first.'
+          );
         }
       } catch (err) {
         console.error(err);
         setIsAdmin(false);
-        setAuthError('This account does not have verified HackifyPro admin access.');
+        let detail = err instanceof Error ? err.message : String(err);
+        try {
+          const parsed = JSON.parse(detail) as { error?: string; path?: string };
+          if (parsed?.error) detail = parsed.error;
+        } catch {
+          // Use raw message
+        }
+        const projectId = auth.app.options.projectId || 'your Firebase project';
+        if (detail.toLowerCase().includes('permission')) {
+          setAuthError(
+            `Firestore permission denied in project "${projectId}". Publish firestore.rules in Firebase Console → Firestore Database → Rules (and ensure your email is verified), then try again.`
+          );
+        } else if (detail.toLowerCase().includes('offline') || detail.toLowerCase().includes('not found')) {
+          setAuthError(
+            `Could not reach Firestore database in project "${projectId}". Make sure Firestore Database is created (Native/Standard mode).`
+          );
+        } else {
+          setAuthError(`Admin check failed: ${detail}`);
+        }
       } finally {
         setCheckingAdmin(false);
       }
@@ -282,6 +307,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
     await signOut(auth);
     setRecords([]);
     setIsAdmin(false);
+    setAuthError('');
   };
 
   const updateField = <K extends keyof SurpriseConfig>(key: K, value: SurpriseConfig[K]) => {
@@ -526,7 +552,18 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
 
           {user && !isAdmin && (
             <div className="mt-5 rounded-xl border border-[#8e3b56] bg-[#3b152a] p-3.5 text-xs text-[#f8d2d9]">
-              Signed in as <strong>{user.email}</strong>, which is not authorized as a HackifyPro Admin.
+              {BOOTSTRAP_ADMIN_EMAILS.includes(
+                (user.email || '').toLowerCase() as (typeof BOOTSTRAP_ADMIN_EMAILS)[number]
+              ) ? (
+                <>
+                  Signed in as <strong>{user.email}</strong>
+                  {user.emailVerified ? '' : ' (email not verified)'}. Could not complete Firestore admin verification.
+                </>
+              ) : (
+                <>
+                  Signed in as <strong>{user.email}</strong>, which is not authorized as a HackifyPro Admin.
+                </>
+              )}
               <button
                 type="button"
                 onClick={handleLogout}
