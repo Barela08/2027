@@ -106,6 +106,28 @@ async function uploadMediaFile(file: File, expectedKind: 'image' | 'audio'): Pro
   return payload.url;
 }
 
+function sanitizeSlugInput(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+/, '')
+    .replace(/-{2,}/g, '-')
+    .slice(0, 64);
+}
+
+function buildUniqueSlug(name: string, year: string, takenIds: string[]): string {
+  const taken = new Set(takenIds.map((id) => id.toLowerCase()));
+  const namePart = sanitizeSlugInput(name || 'surprise').replace(/-+$/, '').slice(0, 40) || 'surprise';
+  const yearPart = /^\d{4}$/.test(year) ? year : '2027';
+  const base = `${namePart}-${yearPart}`.slice(0, 58);
+  if (!taken.has(base)) return base;
+  let counter = 2;
+  while (taken.has(`${base}-${counter}`)) {
+    counter += 1;
+  }
+  return `${base}-${counter}`.slice(0, 64);
+}
+
 export function AdminPanel({ onBackToUser }: AdminPanelProps) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -122,6 +144,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
   const [tab, setTab] = useState<AdminTab>('surprises');
   const [records, setRecords] = useState<SavedSurpriseRecord[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [editingOriginId, setEditingOriginId] = useState<string | null>(null);
   const [draft, setDraft] = useState<SurpriseConfig>({
     ...DEFAULT_SURPRISE,
     id: DEFAULT_SURPRISE.id,
@@ -140,9 +163,16 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
   // QR card preview state
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedRecordId, setCopiedRecordId] = useState<string | null>(null);
   const [exportingQr, setExportingQr] = useState(false);
+  const [exportingRecordId, setExportingRecordId] = useState<string | null>(null);
 
   const shareUrl = `${window.location.origin}/?s=${encodeURIComponent(draft.id)}`;
+  const isDraftSaved = useMemo(() => records.some((r) => r.id === draft.id), [records, draft.id]);
+  const slugConflict = useMemo(
+    () => Boolean(draft.id) && draft.id !== editingOriginId && records.some((r) => r.id === draft.id),
+    [draft.id, editingOriginId, records]
+  );
   const validation = useMemo(() => validateSurpriseConfig(draft), [draft]);
 
   const showToast = (kind: 'ok' | 'err', text: string) => {
@@ -219,6 +249,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
       if (list.length > 0) {
         const target = list.find((r) => r.id === currentActive) || list[0];
         setDraft(target.config);
+        setEditingOriginId(target.id);
       }
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Failed to load surprises from Firestore.');
@@ -319,24 +350,32 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
   };
 
   const handleSave = async (makeActive = false) => {
+    const cleanId = sanitizeSlugInput(draft.id).replace(/-+$/, '');
+    if (!cleanId) {
+      showToast('err', 'Enter a valid unique QR link ID (letters, numbers, hyphens).');
+      return;
+    }
     if (!validation.valid) {
       showToast('err', 'Please fix validation errors before saving.');
       return;
     }
+    const payload = cleanId === draft.id ? draft : { ...draft, id: cleanId };
     setSaving(true);
     try {
-      await saveSurpriseToFirestore(draft);
+      await saveSurpriseToFirestore(payload);
       if (makeActive || !activeId) {
-        await setActiveSurpriseInFirestore(draft.id);
-        setActiveId(draft.id);
+        await setActiveSurpriseInFirestore(payload.id);
+        setActiveId(payload.id);
       }
       const list = await listAdminSurprises();
       setRecords(list);
+      setDraft(payload);
+      setEditingOriginId(payload.id);
       showToast(
         'ok',
         makeActive
-          ? 'Saved to Firebase & published live on the user website!'
-          : 'Saved to Firebase Firestore!'
+          ? `Saved "${payload.title}" & set as live homepage!`
+          : `Saved! Unique QR link ready: /?s=${payload.id}`
       );
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Save failed.');
@@ -359,19 +398,26 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
   };
 
   const handleCreateNew = () => {
+    const freshId = buildUniqueSlug(`person-${records.length + 1}`, DEFAULT_SURPRISE.targetYear, records.map((r) => r.id));
     const fresh: SurpriseConfig = {
       ...DEFAULT_SURPRISE,
-      id: createSurpriseId('srp'),
-      title: `Surprise ${records.length + 1}`,
+      id: freshId,
+      title: `Surprise for Person ${records.length + 1}`,
+      recipientName: '',
       updatedAt: new Date().toISOString(),
     };
     setDraft(fresh);
+    setEditingOriginId(null);
     setTab('story');
-    showToast('ok', 'Started a new surprise draft. Click Save to publish to Firebase.');
+    showToast('ok', 'New person draft started! Enter name, customize QR slug, then click Save.');
   };
 
   const handleDuplicate = (record: SavedSurpriseRecord) => {
-    const copyId = createSurpriseId('srp');
+    const copyId = buildUniqueSlug(
+      `${record.config.recipientName}-copy`,
+      record.config.targetYear,
+      records.map((r) => r.id)
+    );
     const copy: SurpriseConfig = {
       ...record.config,
       id: copyId,
@@ -379,8 +425,16 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
       updatedAt: new Date().toISOString(),
     };
     setDraft(copy);
+    setEditingOriginId(null);
     setTab('story');
-    showToast('ok', 'Duplicated draft — click Save to store in Firebase.');
+    showToast('ok', 'Duplicated with a new unique QR link — edit details & click Save.');
+  };
+
+  const handleAutoSlug = () => {
+    const taken = records.filter((r) => r.id !== editingOriginId).map((r) => r.id);
+    const nextId = buildUniqueSlug(draft.recipientName || draft.title, draft.targetYear, taken);
+    updateField('id', nextId);
+    showToast('ok', `Unique QR link ID updated to "${nextId}".`);
   };
 
   const handleDelete = async (id: string) => {
@@ -503,11 +557,48 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
     }
   };
 
+  const copyRecordLink = async (id: string) => {
+    const url = `${window.location.origin}/?s=${encodeURIComponent(id)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedRecordId(id);
+      window.setTimeout(() => setCopiedRecordId((prev) => (prev === id ? null : prev)), 2000);
+      showToast('ok', `Copied unique link for ${id}`);
+    } catch {
+      showToast('err', 'Copy failed — open QR Code tab to copy manually.');
+    }
+  };
+
+  const downloadRecordQr = async (rec: SavedSurpriseRecord) => {
+    setExportingRecordId(rec.id);
+    try {
+      const url = `${window.location.origin}/?s=${encodeURIComponent(rec.id)}`;
+      const dataUrl = await renderQrCardDataUrl({
+        url,
+        topText: rec.config.qrCardTopText || 'a little surprise',
+        bottomText: rec.config.qrCardBottomText || 'scan to open it',
+        brandText: 'A product of HackifyPro',
+      });
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      const slug = sanitizeSlugInput(rec.id) || 'surprise';
+      a.download = `hackifypro-qr-${slug}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch {
+      showToast('err', 'Could not export QR card PNG.');
+    } finally {
+      setExportingRecordId(null);
+    }
+  };
+
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return records;
     return records.filter(
       (r) =>
+        r.id.toLowerCase().includes(q) ||
         r.title.toLowerCase().includes(q) ||
         r.config.recipientName.toLowerCase().includes(q) ||
         r.config.targetYear.includes(q)
@@ -752,9 +843,11 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-script text-2xl text-[#f8d77a]">Firebase Surprises</h2>
+                  <h2 className="font-script text-2xl text-[#f8d77a]">
+                    Separate Surprises & QR Links ({records.length})
+                  </h2>
                   <p className="mt-1 text-xs text-[#b5a4cf]">
-                    Create, edit, publish as default live homepage, or copy the QR code link for any recipient.
+                    Har ek insaan ke liye alag surprise banayein — har card ka apna unique QR code aur URL link hota hai.
                   </p>
                 </div>
                 <button
@@ -763,7 +856,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#f8d77a] px-5 text-xs font-semibold text-[#1a0d2d] transition hover:bg-[#fce6a6]"
                 >
                   <Plus className="h-4 w-4" />
-                  <span>New Surprise</span>
+                  <span>New Person</span>
                 </button>
               </div>
 
@@ -773,7 +866,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by title, name, or year..."
+                  placeholder="Search by title, name, slug, or year..."
                   className="w-full bg-transparent text-sm text-[#faf2e2] placeholder:text-[#7e6a9b] focus:outline-none"
                 />
               </div>
@@ -786,7 +879,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                 <div className="rounded-2xl border border-dashed border-[#4d3273] py-12 text-center">
                   <p className="text-sm font-medium text-[#e7daf5]">No surprises saved in Firebase yet</p>
                   <p className="mt-1 text-xs text-[#a594bf]">
-                    Click &ldquo;Publish Live&rdquo; in the top bar to save the default 2027 surprise right now.
+                    Click &ldquo;New Person&rdquo; or &ldquo;Publish Live&rdquo; to create your first personalized surprise and QR link.
                   </p>
                 </div>
               ) : (
@@ -794,6 +887,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                   {filteredRecords.map((rec) => {
                     const isLive = rec.id === activeId;
                     const isSelected = rec.id === draft.id;
+                    const recUrl = `${window.location.origin}/?s=${encodeURIComponent(rec.id)}`;
                     return (
                       <div
                         key={rec.id}
@@ -817,15 +911,42 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                           </div>
                           {isLive && (
                             <span className="shrink-0 text-[11px] font-semibold text-[#f8d77a]">
-                              Live
+                              Default Live
                             </span>
                           )}
                         </div>
-                        <div className="mt-4 flex flex-wrap items-center gap-2">
+
+                        <div className="mt-3 flex items-center gap-1.5 rounded-lg border border-[#3a225c] bg-[#130820] px-2.5 py-1.5">
+                          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-[#e7daf5]">
+                            {recUrl}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void copyRecordLink(rec.id)}
+                            title="Copy unique link"
+                            aria-label={`Copy link for ${rec.title}`}
+                            className="inline-flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[11px] font-medium text-[#f8d77a] hover:bg-[#2a1746]"
+                          >
+                            {copiedRecordId === rec.id ? (
+                              <>
+                                <Check className="h-3 w-3" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                <span>Copy</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => {
                               setDraft(rec.config);
+                              setEditingOriginId(rec.id);
                               setTab('story');
                             }}
                             className="min-h-[34px] rounded-lg bg-[#f8d77a] px-3.5 text-xs font-semibold text-[#1a0d2d]"
@@ -836,17 +957,41 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                             type="button"
                             onClick={() => {
                               setDraft(rec.config);
+                              setEditingOriginId(rec.id);
                               setTab('qr');
                             }}
                             className="min-h-[34px] rounded-lg border border-[#5a3b82] px-3 text-xs text-[#faf2e2] hover:border-[#f8d77a]"
                           >
-                            QR Code
+                            QR Card
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void downloadRecordQr(rec)}
+                            disabled={exportingRecordId === rec.id}
+                            aria-label={`Download QR for ${rec.title}`}
+                            title="Download PNG QR card"
+                            className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-[#4a2e72] text-[#fce8a8] hover:border-[#f8d77a] disabled:opacity-50"
+                          >
+                            {exportingRecordId === rec.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Download className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onBackToUser(rec.id)}
+                            aria-label={`Open ${rec.title}`}
+                            title="Open this person's surprise link"
+                            className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-[#4a2e72] text-[#d8cae8] hover:border-[#f8d77a]"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
                           </button>
                           {!isLive && (
                             <button
                               type="button"
                               onClick={() => void handlePublishDefault(rec.id)}
-                              className="min-h-[34px] rounded-lg border border-[#5a3b82] px-3 text-xs text-[#fce8a8] hover:border-[#f8d77a]"
+                              className="min-h-[34px] rounded-lg border border-[#5a3b82] px-2.5 text-xs text-[#fce8a8] hover:border-[#f8d77a]"
                             >
                               Set Live
                             </button>
@@ -855,6 +1000,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                             type="button"
                             onClick={() => handleDuplicate(rec)}
                             aria-label={`Duplicate ${rec.title}`}
+                            title="Duplicate for another person"
                             className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-[#4a2e72] text-[#d8cae8] hover:border-[#f8d77a]"
                           >
                             <CopyPlus className="h-3.5 w-3.5" />
@@ -892,9 +1038,46 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                     type="text"
                     value={draft.title}
                     onChange={(e) => updateField('title', e.target.value)}
+                    placeholder="e.g. Surprise for Priya"
                     className="w-full rounded-xl border border-[#452a6b] bg-[#130820] px-3.5 py-2.5 text-sm text-[#faf2e2] focus:border-[#f8d77a] focus:outline-none"
                   />
                 </label>
+
+                <div className="sm:col-span-2">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#d8cae8]">
+                      Unique QR Link ID (har ek ke liye alag)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleAutoSlug}
+                      className="text-[11px] font-semibold text-[#f8d77a] hover:underline"
+                    >
+                      Auto from Name
+                    </button>
+                  </div>
+                  <div className="flex items-center overflow-hidden rounded-xl border border-[#452a6b] bg-[#130820] focus-within:border-[#f8d77a]">
+                    <span className="shrink-0 border-r border-[#341f54] bg-[#1c0e31] px-3 py-2.5 font-mono text-xs text-[#a998c2]">
+                      /?s=
+                    </span>
+                    <input
+                      type="text"
+                      value={draft.id}
+                      onChange={(e) => updateField('id', sanitizeSlugInput(e.target.value))}
+                      placeholder="e.g. priya-2027"
+                      className="w-full bg-transparent px-3 py-2.5 font-mono text-sm text-[#faf2e2] focus:outline-none"
+                    />
+                  </div>
+                  {slugConflict ? (
+                    <p className="mt-1 text-xs text-[#f59cb4]">
+                      Warning: &ldquo;{draft.id}&rdquo; already exists. Saving will overwrite that person&rsquo;s surprise — click &ldquo;Auto from Name&rdquo; for a new unique link.
+                    </p>
+                  ) : (
+                    <p className="mt-1 truncate font-mono text-[11px] text-[#9e8db8]">
+                      Link: {shareUrl}
+                    </p>
+                  )}
+                </div>
 
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-medium text-[#d8cae8]">Target Year</span>
@@ -1096,6 +1279,22 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                             </option>
                           ))}
                         </select>
+                        <input
+                          type="text"
+                          value={mem.imageUrl || ''}
+                          onChange={(e) =>
+                            updateField(
+                              'memories',
+                              draft.memories.map((m) =>
+                                m.id === mem.id
+                                  ? { ...m, imageUrl: e.target.value.trim() || undefined }
+                                  : m
+                              )
+                            )
+                          }
+                          placeholder="Or paste direct photo URL (https://...)"
+                          className="w-full rounded-lg border border-[#452a6b] bg-[#130820] px-2.5 py-1.5 text-[11px] text-[#faf2e2] placeholder:text-[#7a6496] focus:border-[#f8d77a] focus:outline-none"
+                        />
                       </div>
                     </div>
 
@@ -1457,17 +1656,71 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                   </label>
                 </div>
 
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#d8cae8]">
+                      Unique QR Link ID (slug)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleAutoSlug}
+                      className="text-[11px] font-semibold text-[#f8d77a] hover:underline"
+                    >
+                      Auto from Name
+                    </button>
+                  </div>
+                  <div className="flex items-center overflow-hidden rounded-xl border border-[#452a6b] bg-[#130820] focus-within:border-[#f8d77a]">
+                    <span className="shrink-0 border-r border-[#341f54] bg-[#1c0e31] px-3 py-2 font-mono text-xs text-[#a998c2]">
+                      /?s=
+                    </span>
+                    <input
+                      type="text"
+                      value={draft.id}
+                      onChange={(e) => updateField('id', sanitizeSlugInput(e.target.value))}
+                      placeholder="e.g. priya-2027"
+                      className="w-full bg-transparent px-3 py-2 font-mono text-xs text-[#faf2e2] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {!isDraftSaved && (
+                  <div className="rounded-xl border border-[#8e3b56] bg-[#3b152a]/70 p-3 text-xs text-[#f8c6d4]">
+                    Ye naya surprise abhi Firebase mein save nahi hua hai. QR share karne se pehle{' '}
+                    <strong>Save to Firebase</strong> click karein.
+                  </div>
+                )}
+
                 <label className="block">
-                  <span className="mb-1.5 block text-xs font-medium text-[#d8cae8]">User link inside QR code</span>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#d8cae8]">User link inside QR code</span>
+                    <span
+                      className={`text-[11px] font-semibold ${
+                        isDraftSaved ? 'text-[#f8d77a]' : 'text-[#f59cb4]'
+                      }`}
+                    >
+                      {isDraftSaved ? 'Saved in Firebase' : 'Unsaved draft'}
+                    </span>
+                  </div>
                   <input
                     type="text"
                     readOnly
                     value={shareUrl}
-                    className="w-full rounded-xl border border-[#452a6b] bg-[#130820] px-3.5 py-2.5 text-xs text-[#e7daf5]"
+                    className="w-full rounded-xl border border-[#452a6b] bg-[#130820] px-3.5 py-2.5 font-mono text-xs text-[#e7daf5]"
                   />
                 </label>
 
                 <div className="flex flex-wrap gap-2.5">
+                  {!isDraftSaved && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSave(false)}
+                      disabled={saving}
+                      className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#7a1c31] px-5 text-sm font-semibold text-[#fce0e6] transition hover:bg-[#91243c] disabled:opacity-60"
+                    >
+                      {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                      <span>Save to Firebase</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => void handleDownloadQr()}
@@ -1496,7 +1749,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                 </div>
 
                 <p className="text-[11px] text-[#9e8db8]">
-                  Tip: Click <strong>Save to Firebase</strong> before sharing so recipients see your latest photos, letter, and song.
+                  Tip: Click <strong>Save to Firebase</strong> before sharing so recipients see their own photos, letter, and song.
                 </p>
               </div>
             </div>
