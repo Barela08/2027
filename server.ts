@@ -48,6 +48,8 @@ const SERVE_MIME_BY_EXT: Record<string, string> = {
 };
 
 function readFirebaseApiKey(): string | null {
+  const fromEnv = (process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || '').trim();
+  if (fromEnv) return fromEnv;
   try {
     if (!fs.existsSync(CONFIG_FILE)) return null;
     const raw = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf-8')) as { apiKey?: string };

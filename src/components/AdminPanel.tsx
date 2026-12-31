@@ -245,7 +245,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
       } else if (code === 'auth/unauthorized-domain') {
         setAuthError(`Add "${window.location.hostname}" to Firebase Authentication → Settings → Authorized domains.`);
       } else {
-        setAuthError('Sign-in failed. Please check your credentials and try again.');
+        setAuthError(`Sign-in failed (${code || 'unknown'}). Please check your credentials and try again.`);
       }
     } finally {
       setAuthBusy(false);
@@ -256,17 +256,22 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
     setAuthError('');
     setAuthBusy(true);
     try {
+      googleProvider.setCustomParameters({ prompt: 'select_account' });
       await signInWithPopup(auth, googleProvider);
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/unauthorized-domain') {
         setAuthError(
-          `Add "${window.location.hostname}" to Firebase Authentication → Settings → Authorized domains, then try again.`
+          `Domain "${window.location.hostname}" is not authorized in Firebase project "${auth.app.options.projectId}". Add it under Authentication → Settings → Authorized domains, or connect your own Firebase project.`
         );
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError('Sign-in popup was blocked by your browser. Allow popups for this site and click Continue with Google again.');
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError('Google sign-in popup was closed before completing login. Please try again.');
       } else if (code === 'auth/operation-not-allowed') {
         setAuthError('Google Sign-In is not enabled in the connected Firebase project.');
       } else {
-        setAuthError('Google sign-in was cancelled or blocked. Please try again.');
+        setAuthError(`Google sign-in failed (${code || 'unknown'}). Please try again.`);
       }
     } finally {
       setAuthBusy(false);
@@ -532,7 +537,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
             </div>
           )}
 
-          <div className="mt-6">
+          <div className="mt-6 space-y-3">
             <button
               type="button"
               onClick={handleGoogleLogin}
@@ -542,6 +547,15 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
               {authBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               <span>Continue with Google</span>
             </button>
+
+            {authError && (
+              <p
+                role="alert"
+                className="rounded-xl border border-[#8e3b56] bg-[#3b152a]/80 px-3.5 py-2.5 text-xs leading-relaxed text-[#f8c6d4]"
+              >
+                {authError}
+              </p>
+            )}
           </div>
 
           <div className="my-5 flex items-center gap-3 text-[11px] text-[#8d79aa]">
@@ -574,12 +588,6 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
                 className="w-full rounded-xl border border-[#452a6b] bg-[#140923] px-3.5 py-2.5 text-sm text-[#faf2e2] placeholder:text-[#7a6496] focus:border-[#f8d77a] focus:outline-none"
               />
             </label>
-
-            {authError && (
-              <p role="alert" className="text-xs leading-relaxed text-[#f59cb4]">
-                {authError}
-              </p>
-            )}
 
             <button
               type="submit"
