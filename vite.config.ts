@@ -25,6 +25,12 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const distIndex = path.join(distDir, 'index.html');
+          if (fs.existsSync(distIndex)) {
+            const adminDir = path.join(distDir, 'admin');
+            fs.mkdirSync(adminDir, {recursive: true});
+            fs.copyFileSync(distIndex, path.join(adminDir, 'index.html'));
+          }
         },
       },
     ],

@@ -168,6 +168,8 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
         setIsAdmin(ok);
         if (ok) {
           await refreshAdminData(nextUser.uid);
+        } else if (!nextUser.emailVerified && BOOTSTRAP_ADMIN_EMAILS.includes((nextUser.email || '').toLowerCase() as (typeof BOOTSTRAP_ADMIN_EMAILS)[number])) {
+          setAuthError('Your email is not verified yet. Please verify your email or use Continue with Google.');
         }
       } catch (err) {
         console.error(err);
@@ -236,10 +238,12 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/operation-not-allowed') {
         setAuthError(
-          'Email/Password sign-in is not enabled in Firebase Console yet. Enable it under Authentication → Sign-in method, or use Google Sign-In below.'
+          'Email/Password sign-in is not enabled in the connected Firebase project yet. Use Continue with Google above, or enable Email/Password under Authentication → Sign-in method.'
         );
       } else if (code === 'auth/invalid-credential' || code === 'auth/user-not-found' || code === 'auth/wrong-password') {
-        setAuthError('Invalid email or password. Make sure the admin account is added in Firebase Authentication.');
+        setAuthError('Invalid email or password. Make sure the admin account exists in the connected Firebase project.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(`Add "${window.location.hostname}" to Firebase Authentication → Settings → Authorized domains.`);
       } else {
         setAuthError('Sign-in failed. Please check your credentials and try again.');
       }
@@ -253,8 +257,17 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
     setAuthBusy(true);
     try {
       await signInWithPopup(auth, googleProvider);
-    } catch {
-      setAuthError('Google sign-in was cancelled or blocked. Please try again.');
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `Add "${window.location.hostname}" to Firebase Authentication → Settings → Authorized domains, then try again.`
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthError('Google Sign-In is not enabled in the connected Firebase project.');
+      } else {
+        setAuthError('Google sign-in was cancelled or blocked. Please try again.');
+      }
     } finally {
       setAuthBusy(false);
     }
