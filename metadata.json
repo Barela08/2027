@@ -1,0 +1,6 @@
+{
+  "name": "A Little Surprise 2027 — HackifyPro",
+  "description": "An interactive New Year 2027 romantic journey, memory polaroid gallery, animated love letter, particle heart finale, and custom QR card studio by HackifyPro.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

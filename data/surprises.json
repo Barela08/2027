@@ -1,0 +1,53 @@
+{
+  "hackifypro-2027-default": {
+    "id": "hackifypro-2027-default",
+    "config": {
+      "id": "hackifypro-2027-default",
+      "title": "New Year 2027 Surprise",
+      "targetYear": "2027",
+      "roadHeadline": "A little journey together...",
+      "senderPill": "Me",
+      "recipientPill": "You",
+      "recipientName": "Joy",
+      "senderName": "Aarav",
+      "welcomeBadge": "WELCOME 2027",
+      "welcomeHeadline": "Happy New Year!",
+      "memoriesHeadline": "Cute Memories",
+      "memoriesSubtitle": "A few moments I never want to forget",
+      "memories": [
+        {
+          "id": "mem-1",
+          "caption": "Walking into golden hour with you",
+          "dateLabel": "March 2026",
+          "artworkId": "sunset-walk"
+        },
+        {
+          "id": "mem-2",
+          "caption": "Shared earphones & quiet laughs",
+          "dateLabel": "June 2026",
+          "artworkId": "starry-drive"
+        },
+        {
+          "id": "mem-3",
+          "caption": "Warm coffee while it rained outside",
+          "dateLabel": "September 2026",
+          "artworkId": "coffee-date"
+        },
+        {
+          "id": "mem-4",
+          "caption": "Under fairy lights, making new wishes",
+          "dateLabel": "December 2026",
+          "artworkId": "fairy-lights"
+        }
+      ],
+      "letterHeadline": "A Letter for You",
+      "letterHint": "Tap the heart seal to open your letter",
+      "letterBody": "I wanted to make something small and quiet just to tell you how glad I am to have you in my life.\n\nThank you for the laughs that came out of nowhere, for the patience on my difficult days, and for all the small moments that made this year feel lighter. You may not always notice what you do for me, but I do.\n\nI hope 2027 brings you good health, big wins and many quiet, happy days. I hope you get closer to everything you have been wishing for, and that you never doubt how much you matter.\n\nI am cheering for you, today and always. Happy New Year!",
+      "letterButtonLabel": "One last thing",
+      "qrCardTopText": "a little surprise",
+      "qrCardBottomText": "scan to open it",
+      "updatedAt": "2026-12-31T00:00:00.000Z"
+    },
+    "updatedAt": "2026-12-31T03:39:24.424Z"
+  }
+}
