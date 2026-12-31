@@ -33,10 +33,12 @@ import {
   Upload,
 } from 'lucide-react';
 import QRCode from 'qrcode';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import {
   BOOTSTRAP_ADMIN_EMAILS,
   auth,
   googleProvider,
+  storage,
 } from '../lib/firebase';
 import {
   deleteSurpriseFromFirestore,
@@ -81,29 +83,106 @@ async function fileToBase64(file: File): Promise<string> {
   });
 }
 
-async function uploadMediaFile(file: File, expectedKind: 'image' | 'audio'): Promise<string> {
+async function uploadToCloudinary(file: File, cloudName: string, uploadPreset: string): Promise<string> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('upload_preset', uploadPreset);
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/auto/upload`, {
+    method: 'POST',
+    body: form,
+  });
+  const payload = (await response.json().catch(() => ({}))) as {
+    secure_url?: string;
+    error?: { message?: string };
+  };
+  if (!response.ok || !payload.secure_url) {
+    throw new Error(payload.error?.message || 'Cloudinary upload failed. Check cloud name & unsigned preset.');
+  }
+  return payload.secure_url;
+}
+
+function getSafeExtension(file: File, expectedKind: 'image' | 'audio'): string {
+  const fromName = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (fromName && fromName.length <= 5) return `.${fromName}`;
+  if (expectedKind === 'audio') return '.mp3';
+  if (file.type === 'image/png') return '.png';
+  if (file.type === 'image/webp') return '.webp';
+  if (file.type === 'image/gif') return '.gif';
+  return '.jpg';
+}
+
+async function uploadMediaFile(
+  file: File,
+  expectedKind: 'image' | 'audio',
+  surpriseId: string
+): Promise<string> {
   const user = auth.currentUser;
   if (!user) throw new Error('Sign in as Admin before uploading.');
-  const token = await user.getIdToken();
 
-  const dataBase64 = await fileToBase64(file);
-  const response = await fetch('/api/media', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      mimeType: file.type || (expectedKind === 'audio' ? 'audio/mpeg' : 'image/jpeg'),
-      dataBase64,
-    }),
-  });
-
-  const payload = (await response.json().catch(() => ({}))) as { url?: string; error?: string };
-  if (!response.ok || !payload.url) {
-    throw new Error(payload.error || 'Upload failed. Please try another file.');
+  const maxBytes = expectedKind === 'audio' ? 15 * 1024 * 1024 : 8 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    throw new Error(`File must be smaller than ${expectedKind === 'audio' ? '15 MB' : '8 MB'}.`);
   }
-  return payload.url;
+
+  // 1) Optional free Cloudinary unsigned upload (works on Vercel with Firebase Spark $0 plan)
+  const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim();
+  const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET?.trim();
+  if (cloudName && uploadPreset) {
+    return await uploadToCloudinary(file, cloudName, uploadPreset);
+  }
+
+  // 2) Try Express backend /api/media (active in AI Studio dev/server runtime)
+  try {
+    const token = await user.getIdToken();
+    const dataBase64 = await fileToBase64(file);
+    const response = await fetch('/api/media', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        mimeType: file.type || (expectedKind === 'audio' ? 'audio/mpeg' : 'image/jpeg'),
+        dataBase64,
+      }),
+    });
+
+    const contentType = response.headers.get('content-type') || '';
+    if (response.ok && contentType.includes('application/json')) {
+      const payload = (await response.json()) as { url?: string };
+      if (payload.url) return payload.url;
+    } else if (response.status === 400 || response.status === 401) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      throw new Error(payload.error || 'Upload rejected by server.');
+    }
+    // 404 / 405 / HTML fallback means static hosting (e.g. Vercel) — fall through to Firebase Storage
+  } catch (err) {
+    if (err instanceof Error && (err.message.includes('rejected') || err.message.includes('Sign-in') || err.message.includes('smaller than') || err.message.includes('Unsupported'))) {
+      throw err;
+    }
+  }
+
+  // 3) Fallback to Firebase Storage (for Vercel / static hosting when Storage is enabled)
+  try {
+    const safeId = sanitizeSlugInput(surpriseId || 'surprise') || 'surprise';
+    const ext = getSafeExtension(file, expectedKind);
+    const path = `surprises/${safeId}/${expectedKind}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}${ext}`;
+    const storageRef = ref(storage, path);
+    await uploadBytes(storageRef, file, {
+      contentType: file.type || (expectedKind === 'audio' ? 'audio/mpeg' : 'image/jpeg'),
+    });
+    return await getDownloadURL(storageRef);
+  } catch (storageErr) {
+    const code = (storageErr as { code?: string })?.code || '';
+    if (code === 'storage/unauthorized') {
+      throw new Error(
+        'Firebase Storage permission denied. Update Storage Rules in Firebase Console, or add free Cloudinary env vars in Vercel, or paste a direct https:// URL.'
+      );
+    }
+    throw new Error(
+      'File upload backend is not active on Vercel yet. Enable Firebase Storage, OR add free VITE_CLOUDINARY_CLOUD_NAME + VITE_CLOUDINARY_UPLOAD_PRESET in Vercel, OR paste a direct https:// URL above.'
+    );
+  }
 }
 
 function sanitizeSlugInput(raw: string): string {
@@ -179,7 +258,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
     setBanner({ kind, text });
     window.setTimeout(() => {
       setBanner((prev) => (prev?.text === text ? null : prev));
-    }, 3400);
+    }, kind === 'err' ? 8500 : 3600);
   };
 
   useEffect(() => {
@@ -463,7 +542,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
     }
     setUploadingPhotoId(memoryId);
     try {
-      const url = await uploadMediaFile(file, 'image');
+      const url = await uploadMediaFile(file, 'image', draft.id);
       updateField(
         'memories',
         draft.memories.map((m) => (m.id === memoryId ? { ...m, imageUrl: url } : m))
@@ -484,7 +563,7 @@ export function AdminPanel({ onBackToUser }: AdminPanelProps) {
     }
     setUploadingSong(true);
     try {
-      const url = await uploadMediaFile(file, 'audio');
+      const url = await uploadMediaFile(file, 'audio', draft.id);
       setDraft((prev) => ({
         ...prev,
         songUrl: url,
